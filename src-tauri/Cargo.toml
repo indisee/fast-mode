@@ -21,6 +21,8 @@ tokio = { version = "1", features = ["process", "io-util", "time", "sync", "macr
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "6"
+shlex = "2"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
 
 [profile.release]
 opt-level = "s"

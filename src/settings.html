@@ -50,6 +50,25 @@
       border-radius: 6px; padding: 5px 7px; outline: none; -webkit-user-select: text; user-select: text; }
     input[type=text]:focus, textarea:focus { border-color: var(--accent); }
     textarea { flex: 1; resize: none; font: 12px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 120px; }
+    .cmd { padding: 8px; display: flex; flex-shrink: 0; }
+    .cmd textarea { min-height: 0; }
+    .link { float: right; border: 0; background: none; padding: 0 0 0 12px; font-size: 11px; line-height: 14px; color: var(--accent); }
+    .link[hidden] { display: none; }
+    .help { width: 15px; height: 15px; margin-left: 3px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: none;
+            color: var(--muted); font-size: 10px; line-height: 13px; text-transform: none; }
+    .help:hover, .help[aria-expanded=true] { color: var(--accent); border-color: var(--accent); }
+    /* Opens below the command, over the projects, so the command stays editable. */
+    .anchor { position: relative; z-index: 1; flex-shrink: 0; }
+    #flags { position: absolute; top: -6px; left: 0; right: 0; margin: 0; padding: 4px 12px 10px; overflow-y: auto;
+             box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+    #flags h3 { font-size: 11px; font-weight: 600; color: var(--muted); margin: 8px 0 2px; }
+    #flags .flag { padding: 5px 0; border-top: 1px solid var(--line); }
+    #flags h3 + .flag { border-top: 0; }
+    #flags code { font: 11px/15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    #flags .used code { color: var(--accent); }
+    #flags p { margin: 1px 0 0; color: var(--muted); font-size: 11px; line-height: 14px; }
+    #flags .flag:not(.open) p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    #flags .err { color: var(--red); }
     .field.grow { flex: 1; min-height: 0; }
     .swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .sw { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; box-shadow: inset 0 0 0 1px rgba(128,128,128,.45); }
@@ -89,6 +108,17 @@
       <span class="ctrl"><input id="opacity" type="range" min="0.2" max="1" step="0.05" /><span id="opval" class="val"></span></span>
     </div>
   </div>
+
+  <h2>Claude command <button id="flagsbtn" class="help" title="All arguments" aria-label="All arguments" aria-expanded="false" aria-controls="flags">?</button></h2>
+  <div class="group cmd">
+    <textarea id="command" rows="3" spellcheck="false" writingsuggestions="false" aria-label="Claude command"></textarea>
+  </div>
+  <div class="note">
+    <span id="cmderr" class="err" hidden></span>
+    <button id="cmdreset" class="link">Reset</button>
+    {prompt} is the project's prompt file, {model} the model above. --tools "Skill" lets prompts use skills; --tools "" turns them off.
+  </div>
+  <div class="anchor"><div id="flags" class="group" hidden></div></div>
 
   <h2>Projects</h2>
   <div id="projects" class="group">

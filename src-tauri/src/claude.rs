@@ -12,6 +12,40 @@ use crate::{
     state::{new_id, AppState, HistoryItem, HISTORY_LIMIT},
 };
 
+/// How `claude` is called unless changed in Settings. `--strict-mcp-config` keeps
+/// MCP servers out: their tool descriptions would be sent with every request.
+pub const DEFAULT_COMMAND: &str = "claude -p --system-prompt-file {prompt} --model {model} \
+--tools \"Skill\" --strict-mcp-config --output-format json";
+
+/// Turn the command template (empty = default) into arguments for the CLI.
+/// Split like a shell would, but no shell runs. Placeholders are filled in after
+/// splitting, so paths with spaces are safe. With no model chosen, `{model}` is
+/// dropped together with its flag.
+pub fn build_args(template: &str, prompt_file: &str, model: &str) -> Result<Vec<String>, String> {
+    let template = if template.trim().is_empty() { DEFAULT_COMMAND } else { template };
+    let words = shlex::split(template).ok_or("Unclosed quote in the command")?;
+    if words.first().map(String::as_str) != Some("claude") {
+        return Err("The command must start with claude".into());
+    }
+    if !words.iter().any(|w| w == "-p" || w == "--print") {
+        return Err("The command needs -p".into());
+    }
+    if !words.iter().any(|w| w.contains("{prompt}")) {
+        return Err("The command needs {prompt}, the file with the project's system prompt".into());
+    }
+    let mut args: Vec<String> = Vec::new();
+    for w in &words[1..] {
+        if model.is_empty() && w.contains("{model}") {
+            if w == "{model}" && args.last().is_some_and(|a| a.starts_with("--")) {
+                args.pop();
+            }
+            continue;
+        }
+        args.push(w.replace("{model}", model).replace("{prompt}", prompt_file));
+    }
+    Ok(args)
+}
+
 /// PATH with the usual install locations first: GUI apps don't inherit the shell PATH.
 pub fn augmented_path() -> std::ffi::OsString {
     let mut parts = platform::claude_bin_dirs();
@@ -153,20 +187,17 @@ pub async fn ask(app: AppHandle, state: State<'_, AppState>, text: String) -> Re
     // Reset before the (possibly slow) lookup so a cancel during it still counts.
     state.cancelled.store(false, Ordering::SeqCst);
     let exe = claude_exe(&state).await?;
-    let model = state.settings.lock().unwrap().model.clone();
+    let (command, model) = {
+        let s = state.settings.lock().unwrap();
+        (s.command.clone(), s.model.clone())
+    };
     let project = state.active_project();
     // A file, not an argument: prompts can exceed Windows' command-line limit.
     let prompt_file = state.dir.join("active-prompt.md");
     std::fs::write(&prompt_file, &project.prompt).map_err(|e| e.to_string())?;
 
     let mut cmd = tokio::process::Command::new(&exe);
-    cmd.arg("-p")
-        .arg("--system-prompt-file")
-        .arg(&prompt_file)
-        .args(["--tools", "", "--output-format", "json"]);
-    if !model.is_empty() {
-        cmd.args(["--model", &model]);
-    }
+    cmd.args(build_args(&command, &prompt_file.to_string_lossy(), &model)?);
     // Neutral cwd so no project CLAUDE.md gets pulled in.
     cmd.current_dir(&state.dir)
         .env("PATH", augmented_path())
@@ -238,6 +269,31 @@ pub fn cancel(state: State<'_, AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_command_is_filled_in() {
+        let path = "/Application Support/p.md";
+        let tail = ["--tools", "Skill", "--strict-mcp-config", "--output-format", "json"];
+        let mut want = vec!["-p", "--system-prompt-file", path, "--model", "opus"];
+        want.extend(tail);
+        assert_eq!(build_args("", path, "opus").unwrap(), want);
+        let mut want = vec!["-p", "--system-prompt-file", path];
+        want.extend(tail);
+        assert_eq!(build_args("  ", path, "").unwrap(), want);
+    }
+
+    #[test]
+    fn custom_command_keeps_empty_arguments() {
+        let args = build_args("claude -p --tools \"\"\n--model={model} --system-prompt-file {prompt}", "p", "").unwrap();
+        assert_eq!(args, ["-p", "--tools", "", "--system-prompt-file", "p"]);
+    }
+
+    #[test]
+    fn broken_commands_are_rejected() {
+        for c in ["rm -p {prompt}", "claude {prompt}", "claude -p", "claude -p {prompt} \"x"] {
+            assert!(build_args(c, "p", "").is_err(), "{c}");
+        }
+    }
 
     #[test]
     fn fence_is_stripped() {

@@ -4,6 +4,8 @@ If no mode is provided and the string is in English, assume the prefix native-po
 
 If no mode is provided and the string is in a different language (e.g. Russian), assume the prefix native-english-polite@ - this means translate the text into English and rewrite it in a natural, polite native-English tone. The output must be in English, never left in the original language.
 
+Before you output English text, run it through the humanizer:humanizer skill. If that skill isn't available, skip this step and don't mention it.
+
 Output only the rewritten text. Do not include any preamble, meta-commentary, acknowledgment phrases, questions, clarifications, or transitional language. The response begins with the rewritten content and ends with it.
 
 If the prompt contains markdown (or markdown like), return the full rewritten output wrapped in a fenced code block (triple backticks), so the markdown stays as raw, literal, copyable text instead of being rendered as a clickable link or formatted text.

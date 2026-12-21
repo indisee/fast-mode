@@ -9,6 +9,7 @@ A small always-on-top panel for jobs you keep asking Claude to do the same way.
 - **Type, paste, or use a system-wide shortcut** from any app.
 - **The reply goes straight to the clipboard**, ready to paste.
 - **Switch the model** (Haiku, Sonnet, Opus) from the ⚙ menu.
+- **Edit the `claude` command** in Settings: change the flags, turn skills on or off.
 - **History** keeps every request and reply, with cost and token usage.
 
 <img src="docs/screenshots/typing.png" width="476" alt="Rough English typed into the panel">

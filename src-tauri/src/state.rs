@@ -18,6 +18,9 @@ pub const HISTORY_LIMIT: usize = 300;
 pub struct Settings {
     #[serde(default)]
     pub model: String,
+    /// Template of the `claude` call; empty = the built-in default.
+    #[serde(default)]
+    pub command: String,
     #[serde(default = "default_opacity")]
     pub inactive_opacity: f64,
     /// Accelerator like "Control+Alt+KeyV"; empty = disabled.
@@ -42,6 +45,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             model: String::new(),
+            command: String::new(),
             inactive_opacity: default_opacity(),
             shortcut: default_shortcut(),
             home: None,
@@ -158,12 +162,12 @@ impl AppState {
     }
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 /// Write via a temp file + rename, so a crash never leaves half a JSON file.
-fn write_json<T: Serialize>(path: &Path, value: &T) {
+pub fn write_json<T: Serialize>(path: &Path, value: &T) {
     if let Ok(data) = serde_json::to_vec_pretty(value) {
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, data).is_ok() {

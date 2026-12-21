@@ -12,6 +12,7 @@
 mod account;
 mod claude;
 mod commands;
+mod flags;
 mod platform;
 mod shortcut;
 mod state;
@@ -73,7 +74,9 @@ pub fn run() {
             commands::delete_history,
             commands::clear_history,
             commands::set_model,
+            commands::set_command,
             commands::set_opacity,
+            flags::cli_flags,
             commands::save_projects,
             commands::set_active_project,
             commands::new_project_id,

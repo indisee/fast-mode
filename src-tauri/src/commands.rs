@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::{
+    claude::{build_args, DEFAULT_COMMAND},
     state::{new_id, AppState, HistoryItem, Project, Settings},
     window::{apply_alpha, COMPACT},
 };
@@ -17,6 +18,7 @@ pub struct Snapshot {
     history: Vec<HistoryItem>,
     compact: f64,
     platform: &'static str,
+    default_command: &'static str,
 }
 
 #[tauri::command]
@@ -27,6 +29,7 @@ pub fn get_state(state: State<'_, AppState>) -> Snapshot {
         history: state.history.lock().unwrap().clone(),
         compact: COMPACT,
         platform: std::env::consts::OS,
+        default_command: DEFAULT_COMMAND,
     }
 }
 
@@ -66,6 +69,18 @@ pub fn clear_history(state: State<'_, AppState>) {
 pub fn set_model(app: AppHandle, state: State<'_, AppState>, model: String) {
     state.settings.lock().unwrap().model = model;
     broadcast_settings(&app, &state);
+}
+
+/// Save the `claude` call template. A broken one is rejected and the old one stays.
+/// The default is stored as "", so it follows later versions of the app.
+#[tauri::command]
+pub fn set_command(app: AppHandle, state: State<'_, AppState>, command: String) -> Result<(), String> {
+    let command = command.trim();
+    let command = if command == DEFAULT_COMMAND { "" } else { command };
+    build_args(command, "prompt.md", "")?;
+    state.settings.lock().unwrap().command = command.to_string();
+    broadcast_settings(&app, &state);
+    Ok(())
 }
 
 #[tauri::command]
@@ -123,8 +138,8 @@ pub fn open_settings(app: AppHandle) -> Result<(), String> {
     }
     WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Fast Mode Settings")
-        .inner_size(560.0, 640.0)
-        .min_inner_size(460.0, 480.0)
+        .inner_size(560.0, 780.0)
+        .min_inner_size(460.0, 620.0)
         .resizable(true)
         .minimizable(false)
         .always_on_top(true)

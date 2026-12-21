@@ -2,7 +2,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
-let settings = {}, platform = "macos", recording = false;
+let settings = {}, defaultCommand = "", platform = "macos", recording = false;
 
 const MODS = ["Control", "Alt", "Shift", "Super"];
 const MAC_SYM = { Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" };
@@ -30,6 +30,9 @@ function render() {
   $("rec").classList.toggle("recording", recording);
   $("clear").hidden = recording || !settings.shortcut;
   $("model").value = settings.model ?? "";
+  // Keep what is being typed, and a rejected command until it is fixed.
+  if (document.activeElement !== $("command") && $("cmderr").hidden) $("command").value = settings.command || defaultCommand;
+  $("cmdreset").hidden = !settings.command && $("cmderr").hidden;
   $("opacity").value = settings.inactiveOpacity;
   $("opval").textContent = Math.round(settings.inactiveOpacity * 100) + "%";
 }
@@ -77,6 +80,98 @@ $("model").addEventListener("change", (e) => invoke("set_model", { model: e.targ
 $("opacity").addEventListener("input", (e) => {
   $("opval").textContent = Math.round(e.target.value * 100) + "%";
   invoke("set_opacity", { value: Number(e.target.value) });
+});
+
+// ── claude command ──
+let cmdTimer = null;
+
+/** Save the command now if an edit is pending. A broken one is not saved. */
+async function flushCommand() {
+  if (cmdTimer === null) return;
+  clearTimeout(cmdTimer);
+  cmdTimer = null;
+  let err = "";
+  try { await invoke("set_command", { command: $("command").value }); }
+  catch (e) { err = String(e); }
+  if (cmdTimer !== null) return; // edited again meanwhile
+  $("cmderr").textContent = err && `Not saved: ${err}`;
+  $("cmderr").hidden = !err;
+  render();
+}
+function queueCommand() {
+  clearTimeout(cmdTimer);
+  cmdTimer = setTimeout(flushCommand, 500);
+}
+$("command").addEventListener("input", () => { queueCommand(); renderFlags(); });
+$("command").addEventListener("blur", flushCommand);
+$("cmdreset").addEventListener("click", () => {
+  $("command").value = defaultCommand;
+  queueCommand();
+  flushCommand();
+  renderFlags();
+});
+
+// ── "?": every claude argument, the ones in the command first ──
+let flagList = null, flagsError = "";
+
+/** [["--tools", '--tools "Skill"'], …]: each flag in the command, and how it is written there. */
+function usedFlags(command) {
+  const used = [];
+  for (const word of command.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []) {
+    if (/^-/.test(word)) used.push([word.split("=")[0], word]);
+    else if (used.length) used.at(-1)[1] += " " + word;
+  }
+  return used;
+}
+
+function flagRow(title, description, used) {
+  const row = document.createElement("div");
+  row.className = "flag" + (used ? " used" : "");
+  const code = document.createElement("code");
+  code.textContent = title;
+  const p = document.createElement("p");
+  p.textContent = description;
+  row.append(code, p);
+  row.addEventListener("click", () => row.classList.toggle("open"));
+  return row;
+}
+
+function renderFlags() {
+  if ($("flags").hidden) return;
+  const text = (tag, s, cls = "") => Object.assign(document.createElement(tag), { textContent: s, className: cls });
+  if (!flagList) {
+    $("flags").replaceChildren(text("p", flagsError || "Loading…", flagsError && "err"));
+    return;
+  }
+  const used = usedFlags($("command").value);
+  const usedNames = new Set(used.map(([name]) => name));
+  $("flags").replaceChildren(
+    ...(flagList.saved_copy ? [text("p", "Couldn't load the docs. This is the list saved last time.")] : []),
+    text("h3", "In your command"),
+    ...used.map(([name, written]) => flagRow(written,
+      flagList.flags.find((f) => f.names.includes(name))?.description ?? "Not in the docs. Check the spelling.", true)),
+    text("h3", "Other arguments"),
+    ...flagList.flags.filter((f) => !f.names.some((n) => usedNames.has(n)))
+      .map((f) => flagRow(f.names.join(", "), f.description, false)),
+  );
+}
+
+async function toggleFlags(open) {
+  $("flags").hidden = !open;
+  $("flagsbtn").setAttribute("aria-expanded", open);
+  if (!open) return;
+  $("flags").style.maxHeight = `calc(100vh - ${$("flags").getBoundingClientRect().top + scrollY + 16}px)`;
+  flagsError = "";
+  renderFlags();
+  if (flagList && !flagList.saved_copy) return; // loaded once per window
+  try { flagList = await invoke("cli_flags"); }
+  catch (e) { flagsError = String(e); }
+  renderFlags();
+}
+$("flagsbtn").addEventListener("click", () => toggleFlags($("flags").hidden));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !recording) toggleFlags(false); });
+document.addEventListener("mousedown", (e) => {
+  if (!$("flags").hidden && !e.target.closest("#flags, #flagsbtn, #command, #cmdreset")) toggleFlags(false);
 });
 
 // ── projects ──
@@ -176,13 +271,14 @@ $("pdel").addEventListener("click", () => {
 });
 $("puse").addEventListener("click", () => invoke("set_active_project", { id: sel }));
 
-// Closing within 300 ms of an edit would drop it: save before the window goes.
-window.__TAURI__.window.getCurrentWindow().onCloseRequested(() => flushProjects());
+// Closing right after an edit would drop it: save before the window goes.
+window.__TAURI__.window.getCurrentWindow().onCloseRequested(() => Promise.all([flushProjects(), flushCommand()]));
 
 (async () => {
   const snap = await invoke("get_state");
   settings = snap.settings;
   platform = snap.platform;
+  defaultCommand = snap.defaultCommand;
   projects = snap.projects;
   render();
   renderProjects();
