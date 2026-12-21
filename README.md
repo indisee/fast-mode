@@ -9,7 +9,7 @@ A small always-on-top panel for jobs you keep asking Claude to do the same way.
 - **Type, paste, or use a system-wide shortcut** from any app.
 - **The reply goes straight to the clipboard**, ready to paste.
 - **Switch the model** (Haiku, Sonnet, Opus) from the ⚙ menu.
-- **Edit the `claude` command** in Settings: change the flags, turn skills on or off.
+- **Edit the `claude` command** in Settings: change the flags, turn skills on or off. See [Claude command](#claude-command).
 - **History** keeps every request and reply, with cost and token usage.
 
 <img src="docs/screenshots/typing.png" width="476" alt="Rough English typed into the panel">
@@ -37,6 +37,22 @@ A small always-on-top panel for jobs you keep asking Claude to do the same way.
 
 <img src="docs/screenshots/history.png" width="380" alt="History">
 <img src="docs/screenshots/settings.png" width="380" alt="Settings">
+
+### Claude command
+
+Settings → **Claude command** is the exact `claude` call Fast Mode makes. The default:
+
+```
+claude -p --system-prompt-file {prompt} --model {model} --tools "Skill" --strict-mcp-config --output-format json
+```
+
+- `{prompt}` is a file with the active project's system prompt. `{model}` is the model picked in ⚙; with **Default**, `--model {model}` is left out.
+- `--tools "Skill"` lets prompts use your Claude Code skills. `--tools ""` turns them off.
+- `--strict-mcp-config` keeps your MCP servers out, so their tool descriptions aren't sent with every request.
+- No shell runs the command, so pipes and `$VARIABLES` don't work. It must start with `claude` and contain `-p` and `{prompt}`. If it doesn't, it isn't saved and the previous one stays. **Reset** restores the default.
+- **?** lists every `claude` argument from the [CLI reference](https://code.claude.com/docs/en/cli-reference), the ones in your command first. Offline, it shows the list saved last time.
+
+On first launch, the default project's prompt runs English output through the Humanizer skill if you have it installed. Projects you already have keep their prompts.
 
 ## Install
 
